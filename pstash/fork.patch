@@ -1,0 +1,786 @@
+diff --git a/apps/web/index.html b/apps/web/index.html
+index bc2477f..dce89a9 100644
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -1,12 +1,12 @@
+ <!doctype html>
+-<html lang="en" class="dark">
++<html lang="en" class="light">
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+     <title>pStash — Molecular Biology Workbench</title>
+     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+   </head>
+-  <body class="bg-[#0B0D12] text-slate-100 antialiased overflow-hidden">
++  <body class="bg-white text-slate-900 antialiased overflow-hidden">
+     <div id="root"></div>
+     <script type="module" src="/src/main.tsx"></script>
+   </body>
+diff --git a/apps/web/src/components/ai/BioDiagnosticsBar.tsx b/apps/web/src/components/ai/BioDiagnosticsBar.tsx
+index 6101374..20c9854 100644
+--- a/apps/web/src/components/ai/BioDiagnosticsBar.tsx
++++ b/apps/web/src/components/ai/BioDiagnosticsBar.tsx
+@@ -164,6 +164,7 @@ export const BioDiagnosticsBar: React.FC = () => {
+ 
+   return (
+     <div
++      data-ui-slot="diagnostics-bar"
+       className={`shrink-0 border-b text-xs transition-colors ${
+         isDark
+           ? "bg-[#0F131B] border-slate-800/90 text-slate-200"
+diff --git a/apps/web/src/components/layout/SplitWorkbench.tsx b/apps/web/src/components/layout/SplitWorkbench.tsx
+index 9abf7cb..cfcd376 100644
+--- a/apps/web/src/components/layout/SplitWorkbench.tsx
++++ b/apps/web/src/components/layout/SplitWorkbench.tsx
+@@ -1,4 +1,5 @@
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { getUiVariant } from "../../lib/uiVariant";
+ import {
+   ArrowLeftRight,
+   BookOpen,
+@@ -266,6 +267,7 @@ export const SplitWorkbench: React.FC<SplitWorkbenchProps> = ({
+   isScanningCutSites = false,
+ }) => {
+   const viewMode = useWorkbenchStore((s) => s.viewMode);
++  const swapPanes = getUiVariant().swapPanes;
+   const mapMode = useWorkbenchStore((s) => s.mapMode);
+   const theme = useWorkbenchStore((s) => s.theme);
+   const fontPreset = useWorkbenchStore((s) => s.fontPreset);
+@@ -488,7 +490,8 @@ export const SplitWorkbench: React.FC<SplitWorkbenchProps> = ({
+       let rafId = 0;
+ 
+       const onMove = (ev: PointerEvent) => {
+-        const ratio = (ev.clientX - rect.left) / rect.width;
++        const rawRatio = (ev.clientX - rect.left) / rect.width;
++        const ratio = getUiVariant().swapPanes ? 1 - rawRatio : rawRatio;
+         pendingRatio = clampRatioToMinPane(ratio, rect.width);
+         if (rafId === 0) {
+           rafId = requestAnimationFrame(() => {
+@@ -1000,7 +1003,7 @@ export const SplitWorkbench: React.FC<SplitWorkbenchProps> = ({
+         <div
+           style={
+             effectiveViewMode === "split"
+-              ? { width: `${clampedRatio * 100}%` }
++              ? { width: `${clampedRatio * 100}%`, order: swapPanes ? 3 : undefined }
+               : { width: "100%" }
+           }
+           className="h-full min-w-0 relative flex flex-col overflow-hidden"
+@@ -1281,15 +1284,16 @@ export const SplitWorkbench: React.FC<SplitWorkbenchProps> = ({
+           aria-valuemin={25}
+           aria-valuemax={75}
+           tabIndex={0}
++          style={{ order: swapPanes ? 2 : undefined }}
+           onPointerDown={handleDividerPointerDown}
+           onDoubleClick={() => setSplitRatio(0.46)}
+           onKeyDown={(e) => {
+             if (e.key === "ArrowLeft") {
+               e.preventDefault();
+-              setSplitRatio((r) => clampRatioToMinPane(r - 0.03, containerWidth));
++              setSplitRatio((r) => clampRatioToMinPane(r - (swapPanes ? -0.03 : 0.03), containerWidth));
+             } else if (e.key === "ArrowRight") {
+               e.preventDefault();
+-              setSplitRatio((r) => clampRatioToMinPane(r + 0.03, containerWidth));
++              setSplitRatio((r) => clampRatioToMinPane(r + (swapPanes ? -0.03 : 0.03), containerWidth));
+             } else if (e.key === "Home") {
+               e.preventDefault();
+               setSplitRatio(0.46);
+@@ -1327,7 +1331,7 @@ export const SplitWorkbench: React.FC<SplitWorkbenchProps> = ({
+         <div
+           style={
+             effectiveViewMode === "split"
+-              ? { width: `${(1 - clampedRatio) * 100}%` }
++              ? { width: `${(1 - clampedRatio) * 100}%`, order: swapPanes ? 1 : undefined }
+               : { width: "100%" }
+           }
+           className="h-full min-w-0 flex flex-col overflow-hidden"
+diff --git a/apps/web/src/components/layout/TitleBar.tsx b/apps/web/src/components/layout/TitleBar.tsx
+index 541177f..23459d3 100644
+--- a/apps/web/src/components/layout/TitleBar.tsx
++++ b/apps/web/src/components/layout/TitleBar.tsx
+@@ -658,7 +658,7 @@ export const TitleBar: React.FC = () => {
+             }`}
+           >
+             <Columns2 className="w-3.5 h-3.5" />
+-            <span className="hidden xl:inline">Studios</span>
++            <span data-ui-slot="topbar-label" className="hidden xl:inline">Studios</span>
+             <ChevronDown className="w-3 h-3 opacity-70" />
+           </button>
+ 
+@@ -719,7 +719,7 @@ export const TitleBar: React.FC = () => {
+           }`}
+         >
+           <Database className="w-3.5 h-3.5" />
+-          <span className="hidden xl:inline">LIMS</span>
++          <span data-ui-slot="topbar-label" className="hidden xl:inline">LIMS</span>
+         </button>
+ 
+         {/* AI Copilot, Cloning Composer, Wet-Lab Triage & Notion/Google Hub */}
+@@ -738,7 +738,7 @@ export const TitleBar: React.FC = () => {
+           }`}
+         >
+           <Sparkles className="w-3.5 h-3.5" />
+-          <span className="hidden xl:inline">Bio-AI</span>
++          <span data-ui-slot="topbar-label" className="hidden xl:inline">Bio-AI</span>
+           {bioProposalsCount > 0 && (
+             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+           )}
+diff --git a/apps/web/src/components/panels/RightInspectorPanel.tsx b/apps/web/src/components/panels/RightInspectorPanel.tsx
+index 6774c6f..57272cb 100644
+--- a/apps/web/src/components/panels/RightInspectorPanel.tsx
++++ b/apps/web/src/components/panels/RightInspectorPanel.tsx
+@@ -16,6 +16,7 @@ import {
+ } from "lucide-react";
+ import type { InspectorTab, RightInspectorPanelProps } from "./types";
+ import { getPanelPalette } from "./panelTheme";
++import { getUiVariant } from "../../lib/uiVariant";
+ import { FeaturesPanel } from "./FeaturesPanel";
+ import { EnzymesPanel } from "./EnzymesPanel";
+ import { PrimersPanel } from "./PrimersPanel";
+@@ -50,6 +51,9 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+ ) => {
+   const { activeTab, onTabChange, construct, activeEnzymes, theme } = props;
+   const p = getPanelPalette(theme);
++  const railMode = getUiVariant().rightRail;
++  const isRail = railMode !== "grid";
++  const badgePos = isRail ? "top-0 right-0 origin-top-right scale-[0.8]" : "top-1 right-1";
+   const [pendingGelEnzymes, setPendingGelEnzymes] = useState<string[] | null>(
+     null
+   );
+@@ -79,7 +83,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+   };
+ 
+   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+-    const cols = 3;
++    const cols = isRail ? 1 : 3;
+     if (e.key === "ArrowRight") {
+       e.preventDefault();
+       const nextIdx = (idx + 1) % INSPECTOR_TABS.length;
+@@ -116,7 +120,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+     if (tabId === "features" && construct.features.length > 0) {
+       return (
+         <span
+-          className={`absolute top-1 right-1 rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
++          className={`absolute ${badgePos} rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
+             activeTab === tabId
+               ? p.isDark
+                 ? "bg-indigo-400/25 text-indigo-200"
+@@ -133,7 +137,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+     if (tabId === "enzymes" && activeEnzymes.length > 0) {
+       return (
+         <span
+-          className={`absolute top-1 right-1 rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
++          className={`absolute ${badgePos} rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
+             activeTab === tabId
+               ? p.isDark
+                 ? "bg-cyan-500/20 text-cyan-200"
+@@ -150,7 +154,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+     if (tabId === "primers" && construct.primers.length > 0) {
+       return (
+         <span
+-          className={`absolute top-1 right-1 rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
++          className={`absolute ${badgePos} rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
+             activeTab === tabId
+               ? p.isDark
+                 ? "bg-teal-400/25 text-teal-200"
+@@ -169,7 +173,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+       if (verificationStatus === "verified") {
+         return (
+           <span
+-            className={`absolute top-1 right-1 ${
++            className={`absolute ${badgePos} ${
+               p.isDark ? "text-emerald-300" : "text-emerald-700"
+             }`}
+             title="Verification: Verified (100% match)"
+@@ -182,7 +186,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+       if (verificationStatus === "mismatches") {
+         return (
+           <span
+-            className={`absolute top-1 right-1 ${
++            className={`absolute ${badgePos} ${
+               p.isDark ? "text-rose-300" : "text-rose-700"
+             }`}
+             title="Verification: Mismatches detected"
+@@ -195,7 +199,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+       if (construct.alignments.length > 0) {
+         return (
+           <span
+-            className={`absolute top-1 right-1 ${
++            className={`absolute ${badgePos} ${
+               p.isDark ? "text-amber-300" : "text-amber-700"
+             }`}
+             title={`Verification: ${construct.alignments.length} attached trace(s), pending review`}
+@@ -207,7 +211,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+       }
+       return (
+         <span
+-          className={`absolute top-1 right-1 ${
++          className={`absolute ${badgePos} ${
+             p.isDark ? "text-slate-500" : "text-slate-400"
+           }`}
+           title="Verification: Unverified"
+@@ -220,7 +224,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+     if (tabId === "history" && construct.history.length > 0) {
+       return (
+         <span
+-          className={`absolute top-1 right-1 rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
++          className={`absolute ${badgePos} rounded-full px-1 py-0 text-[10.5px] leading-tight font-mono tabular-nums ${
+             p.isDark
+               ? "bg-white/[0.08] text-slate-300"
+               : "bg-slate-200/90 text-slate-700"
+@@ -236,12 +240,16 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+   return (
+     <aside
+       aria-label="Construct Inspector"
+-      className={`flex h-full w-full flex-col overflow-hidden border-l ${p.border} ${p.root}`}
++      className={`flex h-full w-full overflow-hidden border-l ${isRail ? "flex-row-reverse" : "flex-col"} ${p.border} ${p.root}`}
+     >
+       {/* Stacked Icon + Readable Label Tab Rail (3x3 grid, zero truncation at 300–344px) */}
+-      <div className={`border-b ${p.border} ${p.surface} p-1.5`}>
++      <div
++        data-ui-slot="inspector-rail"
++        className={`${isRail ? `shrink-0 overflow-y-auto border-l ${railMode === "labels" ? "w-[68px]" : "w-11"} p-1` : "border-b p-1.5"} ${p.border} ${p.surface}`}
++      >
+         <div
+-          className="grid grid-cols-3 gap-1"
++          className={isRail ? "flex flex-col gap-0.5" : "grid grid-cols-3 gap-1"}
++          aria-orientation={isRail ? "vertical" : undefined}
+           role="tablist"
+           aria-label="Inspector panels"
+         >
+@@ -273,7 +281,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+                 }`}
+               >
+                 <Icon
+-                  className={`h-3.5 w-3.5 shrink-0 ${
++                  className={`${railMode === "icons" ? "h-4 w-4 my-1" : "h-3.5 w-3.5"} shrink-0 ${
+                     isActive
+                       ? p.isDark
+                         ? "text-indigo-300"
+@@ -281,7 +289,9 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+                       : ""
+                   }`}
+                 />
+-                <span className="max-w-full truncate">{shortLabel}</span>
++                {railMode !== "icons" && (
++                  <span className={`max-w-full truncate ${isRail ? "text-[10px]" : ""}`}>{shortLabel}</span>
++                )}
+                 {renderBadge(id)}
+               </button>
+             );
+@@ -290,7 +300,7 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = (
+       </div>
+ 
+       {/* Persistent Mounted Tab Panels (visited tabs stay alive via `hidden` CSS) */}
+-      <div className="min-h-0 flex-1 overflow-hidden">
++      <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+         {visitedTabs.has("features") && (
+           <div
+             id="inspector-panel-features"
+diff --git a/apps/web/src/components/vault/VaultExplorer.tsx b/apps/web/src/components/vault/VaultExplorer.tsx
+index 9d8e26c..ff556e5 100644
+--- a/apps/web/src/components/vault/VaultExplorer.tsx
++++ b/apps/web/src/components/vault/VaultExplorer.tsx
+@@ -8,6 +8,10 @@ import {
+ import {
+   ArrowRightLeft,
+   Check,
++  ChevronDown,
++  ChevronRight,
++  Folder,
++  FolderOpen,
+   Copy,
+   Download,
+   FileUp,
+@@ -27,6 +31,8 @@ import {
+   resolveVerificationStatus,
+ } from "./types";
+ import { getRailTheme } from "./themeClasses";
++import { folderOfTags, getUiVariant, UNFILED_FOLDER, FOLDER_TAG_PREFIX } from "../../lib/uiVariant";
++import { useWorkbenchStore } from "../../store/workbench-store";
+ import {
+   ContextMenu,
+   type ContextMenuItem,
+@@ -285,6 +291,58 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+     });
+   }, [enrichedConstructs, query, statusFilter, dnaHitsByConstruct]);
+ 
++  // Folder tree (fork): group by the "folder:<name>" tag, named folders A→Z, Unfiled last.
++  const ui = getUiVariant();
++  const treeMode = ui.tree;
++  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
++  const orderedItems = useMemo(() => {
++    if (!treeMode) return filtered.map((item) => ({ ...item, folder: "", folderFirst: false, folderCount: 0 }));
++    const groups = new Map<string, typeof filtered>();
++    for (const item of filtered) {
++      const folder = folderOfTags(item.tags);
++      const list = groups.get(folder);
++      if (list) list.push(item);
++      else groups.set(folder, [item]);
++    }
++    const names = [...groups.keys()].sort((a, b) => {
++      if (a === UNFILED_FOLDER) return 1;
++      if (b === UNFILED_FOLDER) return -1;
++      return a.localeCompare(b);
++    });
++    return names.flatMap((folder) => {
++      const list = groups.get(folder) ?? [];
++      return list.map((item, idx) => ({ ...item, folder, folderFirst: idx === 0, folderCount: list.length }));
++    });
++  }, [filtered, treeMode]);
++  const setConstructFolder = useWorkbenchStore((st) => st.setConstructFolder);
++  const [folderPicker, setFolderPicker] = useState<{ id: string; name: string; draft: string } | null>(null);
++  const folderNames = useMemo(() => {
++    const names = new Set<string>();
++    for (const c of constructs) {
++      const f = folderOfTags(c.metadata.tags ?? []);
++      if (f !== UNFILED_FOLDER) names.add(f);
++    }
++    return [...names].sort((x, y) => x.localeCompare(y));
++  }, [constructs]);
++  const commitFolder = (folder: string) => {
++    if (!folderPicker) return;
++    setConstructFolder(folderPicker.id, folder);
++    setCollapsedFolders((prev) => {
++      if (!prev.has(folder)) return prev;
++      const next = new Set(prev);
++      next.delete(folder);
++      return next;
++    });
++    setFolderPicker(null);
++  };
++  const toggleFolder = (folder: string) =>
++    setCollapsedFolders((prev) => {
++      const next = new Set(prev);
++      if (next.has(folder)) next.delete(folder);
++      else next.add(folder);
++      return next;
++    });
++
+   const verifiedCount = useMemo(
+     () => enrichedConstructs.filter((c) => c.status === "verified").length,
+     [enrichedConstructs],
+@@ -374,6 +432,23 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+               },
+             ]
+           : []),
++        ...(treeMode
++          ? [
++              {
++                id: "move-folder",
++                label: "Move to Folder…",
++                icon: <FolderOpen className="w-3.5 h-3.5" />,
++                onSelect: () => {
++                  const current = folderOfTags(contextMenu.construct.metadata.tags ?? []);
++                  setFolderPicker({
++                    id: contextMenu.construct.id,
++                    name: contextMenu.construct.name,
++                    draft: current === UNFILED_FOLDER ? "" : current,
++                  });
++                },
++              },
++            ]
++          : []),
+         ...(onDuplicateConstruct
+           ? [
+               {
+@@ -471,6 +546,7 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+         <button
+           type="button"
+           onClick={onOpenMigrationWizard}
++          data-ui-slot="migrate-cta"
+           className={`group flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-[11px] font-medium transition-all cursor-pointer ${
+             t.isDark
+               ? "border-indigo-400/25 bg-gradient-to-r from-indigo-500/15 via-cyan-500/10 to-emerald-500/10 text-indigo-200 hover:border-indigo-400/45 hover:from-indigo-500/25 hover:via-cyan-500/15"
+@@ -564,6 +640,76 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+         )}
+       </div>
+ 
++      {folderPicker && (
++        <form
++          data-ui-slot="folder-picker"
++          onSubmit={(e) => {
++            e.preventDefault();
++            commitFolder(folderPicker.draft);
++          }}
++          className={`shrink-0 space-y-1.5 border-b px-3 py-2 text-xs ${t.borderSubtle} ${t.elevatedBg}`}
++        >
++          <div className={`truncate ${t.textSecondary}`}>
++            Move <span className={`font-medium ${t.textPrimary}`}>{folderPicker.name}</span> to folder
++          </div>
++          <input
++            type="text"
++            autoFocus
++            list="vault-folder-names"
++            value={folderPicker.draft}
++            onChange={(e) => setFolderPicker({ ...folderPicker, draft: e.target.value })}
++            onKeyDown={(e) => {
++              if (e.key === "Escape") {
++                e.preventDefault();
++                setFolderPicker(null);
++              }
++            }}
++            placeholder="Folder name (new or existing)"
++            aria-label="Folder name"
++            className={`w-full rounded-md border px-2 py-1 text-xs ${t.inputBg}`}
++          />
++          <datalist id="vault-folder-names">
++            {folderNames.map((name) => (
++              <option key={name} value={name} />
++            ))}
++          </datalist>
++          {folderNames.length > 0 && (
++            <div className="flex flex-wrap gap-1">
++              {folderNames.map((name) => (
++                <button
++                  key={name}
++                  type="button"
++                  onClick={() => commitFolder(name)}
++                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 cursor-pointer ${t.buttonSecondary}`}
++                >
++                  <Folder className="h-3 w-3" />
++                  {name}
++                </button>
++              ))}
++            </div>
++          )}
++          <div className="flex items-center gap-1.5">
++            <button type="submit" className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${t.buttonPrimary}`}>
++              Move
++            </button>
++            <button
++              type="button"
++              onClick={() => commitFolder("")}
++              className={`rounded-md px-2.5 py-1 cursor-pointer ${t.buttonSecondary}`}
++            >
++              Remove from folder
++            </button>
++            <button
++              type="button"
++              onClick={() => setFolderPicker(null)}
++              className={`ml-auto rounded-md px-2 py-1 cursor-pointer ${t.buttonGhost}`}
++            >
++              Cancel
++            </button>
++          </div>
++        </form>
++      )}
++
+       {/* Construct List (Valid ARIA list without nested interactive controls inside role="option") */}
+       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+         {constructs.length === 0 ? (
+@@ -597,8 +743,10 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+             </button>
+           </div>
+         ) : (
+-          <ul className="space-y-1" aria-label="Vault constructs">
+-            {filtered.map(({ construct, status, resistance, tags }) => {
++          <ul className={treeMode ? "space-y-px" : "space-y-1"} aria-label="Vault constructs" data-ui-slot="vault-list">
++            {orderedItems.map(({ construct, status, resistance, tags: allTags, folder, folderFirst, folderCount }) => {
++              const tags = allTags.filter((tag) => !tag.startsWith(FOLDER_TAG_PREFIX));
++              const folderCollapsed = treeMode && collapsedFolders.has(folder);
+               const isActive = construct.id === activeConstructId;
+               const isExportOpen = openExportId === construct.id;
+               const isConfirmDelete = confirmDeleteId === construct.id;
+@@ -607,17 +755,43 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+               const dnaHitCount = dnaHit?.count ?? 0;
+ 
+               return (
++                <React.Fragment key={construct.id}>
++                {treeMode && folderFirst && (
++                  <li>
++                    <button
++                      type="button"
++                      aria-expanded={!folderCollapsed}
++                      onClick={() => toggleFolder(folder)}
++                      className={`flex w-full items-center gap-1 rounded px-1 py-1 text-left text-xs font-medium cursor-pointer ${t.textSecondary} ${t.isDark ? "hover:bg-white/[0.05]" : "hover:bg-slate-200/60"}`}
++                    >
++                      {folderCollapsed ? <ChevronRight className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
++                      {folderCollapsed ? <Folder className="h-3.5 w-3.5 shrink-0" /> : <FolderOpen className="h-3.5 w-3.5 shrink-0" />}
++                      <span className="truncate">{folder}</span>
++                      <span className={`ml-auto font-mono text-[10.5px] tabular-nums ${t.textMuted}`}>{folderCount}</span>
++                    </button>
++                  </li>
++                )}
++                {!folderCollapsed && (
+                 <li
+-                  key={construct.id}
+                   onContextMenu={(e) => {
+                     e.preventDefault();
+                     setContextMenu({ x: e.clientX, y: e.clientY, construct });
+                   }}
+-                  className={`group relative rounded-lg border px-2.5 py-2 transition-all ${
+-                    isActive
+-                      ? t.cardBgActive
+-                      : `${t.cardBg} ${t.cardBgHover}`
+-                  }`}
++                  className={
++                    treeMode
++                      ? `group relative ml-4 rounded px-1.5 py-1 transition-colors ${
++                          isActive
++                            ? t.isDark
++                              ? "bg-indigo-500/20"
++                              : "bg-indigo-100/80"
++                            : t.isDark
++                              ? "hover:bg-white/[0.05]"
++                              : "hover:bg-slate-200/60"
++                        }`
++                      : `group relative rounded-lg border px-2.5 py-2 transition-all ${
++                          isActive ? t.cardBgActive : `${t.cardBg} ${t.cardBgHover}`
++                        }`
++                  }
+                 >
+                   {/* Top Row: Selectable Construct Button + Sibling Action Buttons */}
+                   <div className="flex items-start justify-between gap-1.5">
+@@ -668,7 +842,9 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+                         className={`flex items-center gap-0.5 transition-opacity ${
+                           isExportOpen || isConfirmDelete
+                             ? "opacity-100"
+-                            : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
++                            : treeMode
++                              ? "hidden group-hover:flex group-focus-within:flex"
++                              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                         }`}
+                       >
+                         {onRenameConstruct && !isConfirmDelete && (
+@@ -765,11 +941,15 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+                         )}
+                       </div>
+ 
++                      {treeMode && ui.treeLength && (
++                        <span className={`font-mono text-[10.5px] tabular-nums group-hover:hidden ${t.textMuted}`}>{formatBpLength(construct)}</span>
++                      )}
+                       <VerificationStatusIcon status={status} isDark={t.isDark} size="xs" />
+                     </div>
+                   </div>
+ 
+                   {/* Clickable Meta + Tags Area */}
++                  {!treeMode && (
+                   <button
+                     type="button"
+                     tabIndex={-1}
+@@ -845,6 +1025,7 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+                       </div>
+                     )}
+                   </button>
++                  )}
+ 
+                   {/* Quick Export Popover Menu */}
+                   {isExportOpen && (
+@@ -884,6 +1065,8 @@ export const VaultExplorer: React.FC<VaultExplorerProps> = ({
+                     </div>
+                   )}
+                 </li>
++                )}
++                </React.Fragment>
+               );
+             })}
+           </ul>
+diff --git a/apps/web/src/lib/uiVariant.ts b/apps/web/src/lib/uiVariant.ts
+new file mode 100644
+index 0000000..e1f00ac
+--- /dev/null
++++ b/apps/web/src/lib/uiVariant.ts
+@@ -0,0 +1,67 @@
++/**
++ * UI variant switch for the shogo-bio fork.
++ * `?ui=a|b|c` (or localStorage "pstash.ui.variant") selects a layout/colour variant;
++ * anything else keeps the upstream layout untouched.
++ */
++export type UiVariantId = "upstream" | "a" | "b" | "c";
++
++export interface UiVariant {
++  id: UiVariantId;
++  /** Right inspector tabs: upstream 3x3 grid, or a vertical rail on the right edge. */
++  rightRail: "grid" | "icons" | "labels";
++  /** Left construct list drawn as a collapsible folder tree instead of cards. */
++  tree: boolean;
++  /** In tree mode, show the bp length at the right of each row. */
++  treeLength: boolean;
++  /** Split view order: sequence on the left, map on the right. */
++  swapPanes: boolean;
++}
++
++const VARIANTS: Record<UiVariantId, UiVariant> = {
++  upstream: { id: "upstream", rightRail: "grid", tree: false, treeLength: false, swapPanes: false },
++  a: { id: "a", rightRail: "icons", tree: true, treeLength: false, swapPanes: true },
++  b: { id: "b", rightRail: "labels", tree: true, treeLength: true, swapPanes: false },
++  c: { id: "c", rightRail: "icons", tree: true, treeLength: true, swapPanes: false },
++};
++
++export const DEFAULT_UI_VARIANT: UiVariantId = "a";
++
++function readVariantId(): UiVariantId {
++  if (typeof window === "undefined") return DEFAULT_UI_VARIANT;
++  try {
++    const fromUrl = new URLSearchParams(window.location.search).get("ui");
++    if (fromUrl && fromUrl in VARIANTS) return fromUrl as UiVariantId;
++  } catch {
++    /* ignore */
++  }
++  return DEFAULT_UI_VARIANT;
++}
++
++let cached: UiVariant | null = null;
++
++export function getUiVariant(): UiVariant {
++  if (!cached) {
++    cached = VARIANTS[readVariantId()];
++    if (typeof document !== "undefined") {
++      document.documentElement.dataset.ui = cached.id;
++    }
++  }
++  return cached;
++}
++
++/** Folder of a construct = the part after "folder:" in its first such tag. */
++export const FOLDER_TAG_PREFIX = "folder:";
++export const UNFILED_FOLDER = "Unfiled";
++
++export function folderOfTags(tags: readonly string[]): string {
++  const hit = tags.find((t) => t.startsWith(FOLDER_TAG_PREFIX));
++  const name = hit ? hit.slice(FOLDER_TAG_PREFIX.length).trim() : "";
++  return name || UNFILED_FOLDER;
++}
++
++/** Tags with the folder tag replaced (folder = "" removes the construct from its folder). */
++export function withFolderTag(tags: readonly string[], folder: string): string[] {
++  const rest = tags.filter((t) => !t.startsWith(FOLDER_TAG_PREFIX));
++  const name = folder.trim();
++  return name ? [...rest, `${FOLDER_TAG_PREFIX}${name}`] : rest;
++}
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+index 98e6d36..e3d61b8 100644
+--- a/apps/web/src/main.tsx
++++ b/apps/web/src/main.tsx
+@@ -18,6 +18,9 @@ import "@fontsource/source-code-pro/600.css";
+ import "@fontsource/source-code-pro/700.css";
+ import "./styles/index.css";
+ import { App } from "./App";
++import { getUiVariant } from "./lib/uiVariant";
++
++getUiVariant();
+ import { ErrorBoundary } from "./components/common";
+ 
+ const rootEl = document.getElementById("root");
+diff --git a/apps/web/src/store/workbench-store.ts b/apps/web/src/store/workbench-store.ts
+index 8f37a98..a730922 100644
+--- a/apps/web/src/store/workbench-store.ts
++++ b/apps/web/src/store/workbench-store.ts
+@@ -17,6 +17,7 @@
+  */
+ 
+ import { create } from "zustand";
++import { withFolderTag } from "../lib/uiVariant";
+ import {
+   type Ab1TraceData,
+   type BioProposal,
+@@ -873,6 +874,7 @@ export interface WorkbenchState {
+     summary?: string,
+   ) => boolean;
+   renameConstruct: (id: string, newName: string) => void;
++  setConstructFolder: (id: string, folder: string) => void;
+   duplicateConstruct: (id: string) => Construct | null;
+   toggleTopology: (id: string) => void;
+   addConstruct: (construct: Construct, openTab?: boolean) => void;
+@@ -1020,7 +1022,7 @@ const initialActiveEnzymes: string[] = hasPersistedEnzymes
+   ? persistedDocs.activeEnzymes!.filter((e): e is string => typeof e === "string")
+   : DEFAULT_ACTIVE_ENZYMES;
+ 
+-const initialTheme: ThemeMode = persistedPrefs.theme === "light" ? "light" : "dark";
++const initialTheme: ThemeMode = persistedPrefs.theme === "dark" ? "dark" : "light";
+ const initialFontPreset: FontPreset = resolveFontPreset(persistedPrefs.fontPreset);
+ const initialUiScale: UiScale = resolveUiScale(persistedPrefs.uiScale);
+ const initialQuickStartDismissed = Boolean(persistedPrefs.quickStartDismissed);
+@@ -1533,6 +1535,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
+     });
+   },
+ 
++  setConstructFolder: (id, folder) => {
++    const target = get().constructs.find((c) => c.id === id);
++    if (!target) return;
++    const name = folder.trim();
++    const tags = withFolderTag(target.metadata.tags ?? [], name);
++    get().updateConstruct(
++      { ...target, metadata: { ...target.metadata, tags } },
++      name ? `Move to folder ${name}` : "Remove from folder",
++    );
++  },
++
+   duplicateConstruct: (id) => {
+     const state = get();
+     const target = state.constructs.find((c) => c.id === id);
+diff --git a/apps/web/src/styles/index.css b/apps/web/src/styles/index.css
+index 47d1dac..a9d972e 100644
+--- a/apps/web/src/styles/index.css
++++ b/apps/web/src/styles/index.css
+@@ -424,3 +424,69 @@ html.light {
+ :where(html) .text-\[13px\] {
+   font-size: var(--cg-fs-13);
+ }
++
++/* ───────── shogo-bio fork: quieter colour variants (selected with ?ui=a|b|c) ───────── */
++/* Shared: fewer loud elements */
++html[data-ui="a"] [data-ui-slot="migrate-cta"],
++html[data-ui="b"] [data-ui-slot="migrate-cta"],
++html[data-ui="c"] [data-ui-slot="migrate-cta"] { display: none; }
++html[data-ui="a"] [data-ui-slot="diagnostics-bar"],
++html[data-ui="c"] [data-ui-slot="diagnostics-bar"] { display: none; }
++html[data-ui="a"] [data-ui-slot="topbar-label"],
++html[data-ui="c"] [data-ui-slot="topbar-label"] { display: none; }
++
++/* Top bar: neutral text on the outlined buttons instead of sky / emerald */
++html.light[data-ui="a"] header,
++html.light[data-ui="b"] header,
++html.light[data-ui="c"] header {
++  --color-sky-700: oklch(37.2% .044 257.287);
++  --color-emerald-700: oklch(37.2% .044 257.287);
++  --color-sky-50: oklch(96.8% .007 247.896);
++  --color-emerald-50: oklch(96.8% .007 247.896);
++}
++
++/* A — calm blue: indigo accent → blue */
++html.light[data-ui="a"] {
++  --cg-accent: #2563EB;
++  --color-indigo-50: oklch(97% .014 254.604);
++  --color-indigo-100: oklch(93.2% .032 255.585);
++  --color-indigo-200: oklch(88.2% .059 254.128);
++  --color-indigo-300: oklch(80.9% .105 251.813);
++  --color-indigo-400: oklch(70.7% .165 254.624);
++  --color-indigo-500: oklch(62.3% .214 259.815);
++  --color-indigo-600: oklch(54.6% .245 262.881);
++  --color-indigo-700: oklch(48.8% .243 264.376);
++  --color-indigo-800: oklch(42.4% .199 265.638);
++  --color-indigo-900: oklch(37.9% .146 265.522);
++}
++
++/* B — graphite: indigo accent → near-black slate, colour only where it carries meaning */
++html.light[data-ui="b"] {
++  --cg-accent: #1E293B;
++  --color-indigo-50: oklch(96.8% .007 247.896);
++  --color-indigo-100: oklch(92.9% .013 255.508);
++  --color-indigo-200: oklch(86.9% .022 252.894);
++  --color-indigo-300: oklch(70.4% .04 256.788);
++  --color-indigo-400: oklch(55.4% .046 257.417);
++  --color-indigo-500: oklch(37.2% .044 257.287);
++  --color-indigo-600: oklch(27.9% .041 260.031);
++  --color-indigo-700: oklch(20.8% .042 265.755);
++  --color-indigo-800: oklch(20.8% .042 265.755);
++  --color-indigo-900: oklch(12.9% .042 264.695);
++}
++
++/* C — teal, densest: indigo accent → teal */
++html.light[data-ui="c"] {
++  --cg-accent: #0F766E;
++  --cg-panel: #F4F6F8;
++  --color-indigo-50: oklch(98.4% .014 180.72);
++  --color-indigo-100: oklch(95.3% .051 180.801);
++  --color-indigo-200: oklch(91% .096 180.426);
++  --color-indigo-300: oklch(85.5% .138 181.071);
++  --color-indigo-400: oklch(77.7% .152 181.912);
++  --color-indigo-500: oklch(60% .118 184.704);
++  --color-indigo-600: oklch(51.1% .096 186.391);
++  --color-indigo-700: oklch(43.7% .078 188.216);
++  --color-indigo-800: oklch(38.6% .063 188.416);
++  --color-indigo-900: oklch(27.7% .046 192.524);
++}
